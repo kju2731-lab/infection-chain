@@ -1,0 +1,645 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>감염 사슬 끊기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* 레이아웃: 상단 실험 탭 + 왼쪽 방역 지도(캔버스) + 오른쪽 조건·상황판, 아래 실험 기록과 그래프 */
+:root{
+  --bg:#eef2f1; --panel:#ffffff; --ink:#1d2b33; --muted:#5b6b70; --line:#cfd9d8; --field:#f6faf9; --grid:#e3ebea;
+  --healthy:#2f6b9a; --weak:#8a6cc0; --inf:#d2394f; --band:#d99a00; --ok:#2f8a5b; --rand:#7d8a90;
+  --display:"Black Han Sans","IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12191c; --panel:#1a2428; --ink:#e3ecec; --muted:#93a5a8; --line:#2c3a3f; --field:#0f1518; --grid:#1c262a;
+  --healthy:#6ea8d6; --weak:#b09ae6; --inf:#ff5c74; --band:#ffc83d; --ok:#4fc489; --rand:#9aa8ae; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12191c; --panel:#1a2428; --ink:#e3ecec; --muted:#93a5a8; --line:#2c3a3f; --field:#0f1518; --grid:#1c262a;
+  --healthy:#6ea8d6; --weak:#b09ae6; --inf:#ff5c74; --band:#ffc83d; --ok:#4fc489; --rand:#9aa8ae; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 32px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(26px,4vw,36px);margin:0;letter-spacing:.01em;line-height:1.1}
+h1 span{color:var(--inf)}
+h2.sec{font-family:var(--display);font-weight:400;font-size:22px;margin:0}
+.sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+.hdr-right{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.groups{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.groups b{font-size:12px;color:var(--muted);letter-spacing:.06em;margin-right:4px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 14px;font:inherit;font-weight:700;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media (max-width:600px){.tabs{grid-template-columns:1fr}}
+.tab{appearance:none;text-align:left;border:0;border-top:4px solid var(--line);background:transparent;color:var(--muted);padding:8px 2px 2px;font:inherit;cursor:pointer}
+.tab strong{display:block;font-family:var(--display);font-weight:400;font-size:19px}
+.tab small{font-size:12.5px}
+.tab[aria-selected="true"]{border-color:var(--inf);color:var(--ink)}
+.tab.teach strong::after{content:" · 교사용";font-family:var(--body);font-size:12px;font-weight:700;color:var(--muted)}
+.tab:focus-visible{outline:3px solid var(--band);outline-offset:2px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:1fr}}
+.stage{position:relative;background:var(--field);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.stage:fullscreen{display:flex;align-items:center;justify-content:center;border-radius:0;border:0}
+.stage:fullscreen canvas#world{width:min(100vw,calc(100vh * 10 / 7));height:auto}
+canvas#world{display:block;width:100%;aspect-ratio:10/7;max-width:100%}
+.fsbar{position:absolute;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+.stage:fullscreen .fsbar{font-size:22px;padding:10px 16px}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--field) 72%,transparent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;max-width:460px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.12);max-height:100%;overflow:auto}
+.card h3{font-family:var(--display);font-weight:400;font-size:23px;margin:0 0 6px;text-wrap:balance}
+.card p{margin:6px 0;color:var(--muted)}
+.card ul{margin:8px 0;padding-left:18px} .card li{margin:3px 0}
+.btn{appearance:none;border:0;border-radius:8px;padding:10px 15px;font:inherit;font-weight:700;cursor:pointer;background:var(--ink);color:var(--panel)}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.warn{background:var(--inf);color:#fff}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.chip:focus-visible{outline:3px solid var(--band);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.box h3{margin:0 0 8px;font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.box p{margin:4px 0;font-size:13.5px;color:var(--muted)}
+.stepper{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;margin-top:6px}
+.stepper .lab{font-weight:700}
+.stepper .ctl{display:flex;align-items:center;gap:6px}
+.stepper .ctl button{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+.stepper .ctl b{font-family:var(--mono);font-size:22px;min-width:28px;text-align:center;font-variant-numeric:tabular-nums}
+.slider{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.slider input{width:100%;accent-color:var(--ok)}
+.slider .val{font-family:var(--mono);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-family:var(--mono)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.seg button{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:8px;padding:8px 4px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.speed{display:flex;gap:4px;align-items:center;font-size:12.5px;color:var(--muted)}
+.speed button{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:6px;padding:4px 8px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.speed button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.timer{font-family:var(--mono);font-size:34px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}
+.stat{display:flex;flex-direction:column}
+.stat span{font-size:12px;color:var(--muted)}
+.stat b{font-family:var(--mono);font-size:20px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:0}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}
+.toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--inf);color:#fff;padding:7px 14px;border-radius:999px;font-weight:700;font-size:13.5px;pointer-events:none;opacity:0;transition:opacity .2s;max-width:90%;text-align:center;z-index:5}
+.toast.show{opacity:1}
+.records{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:860px){.records{grid-template-columns:1fr}}
+.rec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.rec h3{margin:0;font-size:16px}
+.rec .note{font-size:12.5px;color:var(--muted);margin:2px 0 8px}
+.rec canvas{width:100%;height:210px;display:block}
+.tablewrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:6px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th{font-size:11.5px;color:var(--muted);font-weight:700}
+.empty{color:var(--muted);font-size:13px;padding:10px 0}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.form label{display:flex;flex-direction:column;font-size:12.5px;color:var(--muted);gap:4px}
+.form input,.form select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-top:10px}
+.err{color:var(--inf);font-size:13px;min-height:1.4em;margin:4px 0 0}
+.report{position:fixed;left:-12000px;top:0;width:794px;background:#ffffff;color:#1d2b33;font-family:var(--body);font-size:13px;line-height:1.5}
+.report .blk{padding:28px 36px 18px;background:#ffffff}
+.report h1{font-family:var(--display);font-weight:400;font-size:28px;margin:0;color:#1d2b33}
+.report h2{font-family:var(--display);font-weight:400;font-size:20px;margin:0 0 4px;color:#1d2b33}
+.report .meta{color:#5b6b70;font-size:12.5px;margin:4px 0 0}
+.report .fill{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.report .fill div{border-bottom:1px solid #9aa7ab;padding:4px 0;font-size:12.5px;color:#5b6b70}
+.report img{width:100%;display:block;margin:8px 0}
+.report table{border-collapse:collapse;width:100%;font-size:12px}
+.report th,.report td{padding:5px 6px;border-bottom:1px solid #cfd9d8;text-align:right;white-space:nowrap;color:#1d2b33}
+.report th{color:#5b6b70;font-size:11px}
+.report th:first-child,.report td:first-child,.report th:nth-child(2),.report td:nth-child(2){text-align:left}
+.report .empty{color:#5b6b70}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>감염 사슬 <span>끊기</span></h1>
+      <p class="sub">마스크와 백신 실험실 · 조건을 바꿔 가며 감염이 어떻게 달라지는지 기록하세요</p>
+    </div>
+    <div class="hdr-right">
+      <div class="groups" role="group" aria-label="조 선택">
+        <b>우리 조</b>
+        <button class="chip" data-g="1조">1조</button><button class="chip" data-g="2조">2조</button>
+        <button class="chip" data-g="3조">3조</button><button class="chip" data-g="4조">4조</button>
+      </div>
+      <button class="btn alt" id="bTeacher">교사 설정</button>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab teach" role="tab" data-m="demo"><strong>시연</strong><small>방어 없이 퍼지는 모습 · 전체 화면</small></button>
+    <button class="tab" role="tab" data-m="mask"><strong>실험 1 · 마스크</strong><small>마스크를 누구에게 나눠 줄까</small></button>
+    <button class="tab" role="tab" data-m="vac"><strong>실험 2 · 백신</strong><small>접종률과 접종 대상 바꾸기</small></button>
+  </div>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <canvas id="world" aria-label="방역 지도"></canvas>
+      <div class="fsbar" id="fsbar"><span id="fsT">60.0초</span><span>·</span><span id="fsInf">감염 2명</span></div>
+      <div class="toast" id="toast"></div>
+      <div class="overlay" id="overlay" hidden><div class="card" id="card"></div></div>
+    </div>
+
+    <div class="side">
+      <div class="box" id="cond"></div>
+      <div class="box">
+        <h3>남은 시간</h3>
+        <div class="timer" id="timer">60.0</div>
+        <div class="stats">
+          <div class="stat"><span><i class="dot" style="background:var(--inf)"></i>감염된 주민</span><b id="sInf">0</b></div>
+          <div class="stat"><span>감염률</span><b id="sRate">0%</b></div>
+          <div class="stat"><span><i class="dot" style="background:var(--weak)"></i>약한 사람 생존</span><b id="sWeak">0</b></div>
+          <div class="stat"><span><i class="dot" style="background:var(--healthy)"></i>건강한 사람 생존</span><b id="sFit">0</b></div>
+          <div class="stat"><span>슈퍼전파자가 감염시킨 수</span><b id="sR">0</b></div>
+          <div class="stat"><span>비접종자 감염률</span><b id="sUnv">–</b></div>
+        </div>
+      </div>
+      <div class="box legend">
+        <span><i class="dot" style="background:var(--weak)"></i>약한 사람(느림)</span>
+        <span><i class="dot" style="background:var(--healthy)"></i>건강한 사람(빠름)</span>
+        <span><i class="dot" style="background:var(--inf)"></i>감염자</span>
+        <span><i class="dot" style="background:var(--inf);outline:2px solid var(--inf);outline-offset:2px"></i>슈퍼전파자(옅은 원 = 전파 범위)</span>
+        <span><i class="dot" style="background:var(--band);border-radius:2px"></i>마스크</span>
+        <span><i class="dot" style="background:var(--ok)"></i>백신 접종(면역)</span>
+      </div>
+    </div>
+  </div>
+
+  <section style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="justify-content:space-between;margin:0">
+      <h2 class="sec" id="recTitle">실험 기록</h2>
+      <div class="row" style="margin:0">
+        <button class="btn alt" id="bSave">기록 저장</button>
+        <button class="btn" id="bPdf">PDF로 저장</button>
+        <button class="btn alt" id="bClear">기록 지우기</button>
+      </div>
+    </div>
+    <div class="records">
+      <div class="rec">
+        <h3>실험 1 · 마스크 배분</h3>
+        <p class="note">가로축: 약한 사람에게 준 마스크 수 · 막대: 같은 조건 기록의 평균 (반복 평균 기록이 있으면 그것만 사용)</p>
+        <canvas id="ch1" aria-label="마스크 배분별 감염률 그래프"></canvas>
+        <div class="tablewrap" id="t1"></div>
+      </div>
+      <div class="rec">
+        <h3>실험 2 · 백신 접종률</h3>
+        <p class="note">가로축: 접종률 · 세로축: 감염률 · 선 색: 접종 대상 (반복 평균 기록 우선)</p>
+        <canvas id="ch2" aria-label="백신 접종률별 감염률 그래프"></canvas>
+        <div class="tablewrap" id="t2"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+/* ===== 시뮬레이션 엔진 (화면과 분리) ===== */
+const SIM=(function(){
+  const W=1000,H=700,R=9,CD=21,SSR=CD*1.4,POWER={low:0.8,mid:2,high:6},SPEED={weak:24,fit:56,ss:50};
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  function shuffled(list,r){return list.map(a=>({a,k:r()})).sort((x,y)=>x.k-y.k).map(o=>o.a)}
+  // cfg: pop, ss, seed, masks, maskEff, pow, dur / cond: mode('demo'|'mask'|'vac'), maskWeak, vacRate, vacTarget
+  function create(cfg,cond){
+    const r=mulberry32(cfg.seed),agents=[],k=Math.min(cfg.ss,cfg.pop-2);
+    for(let i=0;i<cfg.pop;i++){
+      const type=i<k?'ss':((i-k)%2===0?'weak':'fit');
+      agents.push({id:i,type,x:30+r()*(W-60),y:30+r()*(H-60),a:r()*Math.PI*2,inf:type==='ss',mask:false,vac:false,caused:0,ban:{},tgt:null,tgtT:0});
+    }
+    const r2=mulberry32(cfg.seed+99);
+    const weak=shuffled(agents.filter(a=>a.type==='weak'),r2),fit=shuffled(agents.filter(a=>a.type==='fit'),r2);
+    let nVac=0;
+    if(cond.mode==='mask'){
+      const mw=Math.min(cond.maskWeak,cfg.masks);
+      weak.slice(0,mw).forEach(a=>a.mask=true);
+      fit.slice(0,cfg.masks-mw).forEach(a=>a.mask=true);
+    } else if(cond.mode==='vac'){
+      nVac=Math.round((cfg.pop-k)*cond.vacRate/100);
+      let order;
+      if(cond.vacTarget==='weak')order=weak.concat(fit);
+      else if(cond.vacTarget==='fit')order=fit.concat(weak);
+      else order=shuffled(agents.filter(a=>a.type!=='ss'),mulberry32(cfg.seed+7));
+      order.slice(0,nVac).forEach(a=>a.vac=true);
+    }
+    return{agents,cfg,cond,t:0,rng:mulberry32(cfg.seed*7+13),curve:[[0,0]],lastSample:0,done:false,nVac};
+  }
+  const isSafe=(w,a)=>a.vac||(a.mask&&w.cfg.maskEff>=1);
+  function spd(a){if(a.type==='ss')return SPEED.ss;const b=SPEED[a.type];return a.inf?b*0.8:b}
+  function steer(a,want,rate,dt){let df=((want-a.a+Math.PI*3)%(Math.PI*2))-Math.PI;a.a+=Math.max(-rate*dt,Math.min(rate*dt,df))}
+  function step(w,dt){
+    const ag=w.agents,rng=w.rng,t=w.t,sss=ag.filter(a=>a.type==='ss');
+    for(const a of ag){
+      if(a.type==='ss'){
+        // 다른 슈퍼전파자가 더 가까운 표적은 피하고, 4초 넘게 못 잡으면 6초간 그 사람은 포기
+        let best=null,bs=Infinity;
+        for(const b of ag){if(b.inf||isSafe(w,b)||(a.ban[b.id]||0)>t)continue;const d=Math.hypot(b.x-a.x,b.y-a.y);if(d>380)continue;let pen=0;for(const o of sss){if(o!==a&&Math.hypot(o.x-b.x,o.y-b.y)<d)pen+=200}if(d+pen<bs){bs=d+pen;best=b}}
+        if(best&&best.id===a.tgt){a.tgtT+=dt;if(a.tgtT>4){a.ban[best.id]=t+6;a.tgt=null;a.tgtT=0;best=null}}else{a.tgt=best?best.id:null;a.tgtT=0}
+        let vx,vy;
+        if(best){const d=Math.hypot(best.x-a.x,best.y-a.y)||1;vx=(best.x-a.x)/d;vy=(best.y-a.y)/d}else{vx=Math.cos(a.a);vy=Math.sin(a.a)}
+        for(const o of sss){if(o===a)continue;const dx=a.x-o.x,dy=a.y-o.y,d=Math.hypot(dx,dy);if(d<160&&d>0){vx+=dx/d*(160-d)/160*2;vy+=dy/d*(160-d)/160*2}}
+        steer(a,Math.atan2(vy,vx)+(rng()-.5)*.6,3.5,dt);
+      } else if(a.inf){a.a+=(rng()-.5)*2.5*dt}
+      else{
+        a.a+=(rng()-.5)*2.5*dt;
+        if(!a.vac){let fx=0,fy=0;for(const b of ag){if(!b.inf)continue;const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy);if(d<90&&d>0){fx+=dx/d*(90-d);fy+=dy/d*(90-d)}}if(fx||fy)steer(a,Math.atan2(fy,fx),2,dt)}
+      }
+      const sp=spd(a);a.x+=Math.cos(a.a)*sp*dt;a.y+=Math.sin(a.a)*sp*dt;
+      if(a.x<R){a.x=R;a.a=Math.PI-a.a} if(a.x>W-R){a.x=W-R;a.a=Math.PI-a.a}
+      if(a.y<R){a.y=R;a.a=-a.a} if(a.y>H-R){a.y=H-R;a.a=-a.a}
+    }
+    for(let i=0;i<ag.length;i++)for(let j=i+1;j<ag.length;j++){const A=ag[i],B=ag[j],dx=B.x-A.x,dy=B.y-A.y,d=Math.hypot(dx,dy);if(d<2*R&&d>0){const q=(2*R-d)/2;A.x-=dx/d*q;A.y-=dy/d*q;B.x+=dx/d*q;B.y+=dy/d*q}}
+    const h=POWER[w.cfg.pow];
+    for(const i of ag){if(!i.inf)continue;for(const j of ag){if(j.inf||j.vac)continue;const hz=h*(j.mask?(1-w.cfg.maskEff):1);if(hz<=0)continue;
+      if(Math.hypot(j.x-i.x,j.y-i.y)<(i.type==='ss'?SSR:CD)&&rng()<1-Math.exp(-hz*dt)){j.inf=true;i.caused++}}}
+    w.t+=dt;
+    if(w.t-w.lastSample>=0.5){w.lastSample=w.t;w.curve.push([w.t,ag.filter(a=>a.inf&&a.type!=='ss').length])}
+    if(w.t>=w.cfg.dur||!ag.some(a=>!a.inf&&!isSafe(w,a))){w.done=true;w.curve.push([w.t,ag.filter(a=>a.inf&&a.type!=='ss').length])}
+  }
+  function runInstant(cfg,cond){const w=create(cfg,cond);while(!w.done)step(w,1/60);return w}
+  function stats(w){
+    const ag=w.agents,res=ag.filter(a=>a.type!=='ss'),inf=res.filter(a=>a.inf).length;
+    const g=tp=>{const x=ag.filter(a=>a.type===tp);return{alive:x.filter(a=>!a.inf).length,total:x.length}};
+    const unv=res.filter(a=>!a.vac),allInf=ag.filter(a=>a.inf);
+    return{residents:res.length,inf,rate:res.length?inf/res.length:0,weak:g('weak'),fit:g('fit'),
+      unvN:unv.length,unvInf:unv.filter(a=>a.inf).length,nVac:ag.filter(a=>a.vac).length,
+      ssCaused:ag.filter(a=>a.type==='ss').reduce((s,a)=>s+a.caused,0)};
+  }
+  return{W,H,R,SSR,create,step,runInstant,stats};
+})();
+</script>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const CFG={pop:30,dur:60,pow:'mid',ss:2,masks:5,maskEff:1,seed:2026};
+const TG={weak:'약한 사람 먼저',fit:'건강한 사람 먼저',rand:'무작위'};
+let mode='mask',cond={maskWeak:3,vacRate:40,vacTarget:'rand'},w=null,running=false,paused=false,speed=1,records=[],group='',toastT=null,unlocked=false,clearArm=false;
+try{group=localStorage.getItem('icg-group')||'';records=JSON.parse(localStorage.getItem('icg-records-v3')||'[]')}catch(e){records=[]}
+function save(){try{localStorage.setItem('icg-records-v3',JSON.stringify(records))}catch(e){}}
+
+const world=$('world'),ctx=world.getContext('2d');
+let C={};
+function tok(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function readTokens(){['field','grid','healthy','weak','inf','band','ink','muted','ok','line','rand','panel'].forEach(k=>C[k]=tok('--'+k))}
+readTokens();
+const rethemed=()=>{readTokens();draw();drawCharts()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',rethemed);
+new MutationObserver(rethemed).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+function toast(msg,color){const el=$('toast');el.textContent=msg;el.style.background=color||'var(--inf)';el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),1800)}
+const pct=(a,b)=>b?Math.round(a/b*100)+'%':'–';
+const nf=v=>Number.isInteger(v)?String(v):v.toFixed(1);
+const nVacFor=rate=>Math.round((CFG.pop-Math.min(CFG.ss,CFG.pop-2))*rate/100);
+
+/* ---------- 준비와 실행 ---------- */
+function prepare(){
+  running=false;paused=false;$('overlay').hidden=true;
+  w=SIM.create(CFG,{mode,...cond});
+  renderCond();refresh();draw();
+}
+function start(){if(!w||w.done)prepare();running=true;paused=false;last=performance.now();renderCond()}
+const REP=5;
+function instant(){
+  running=false;
+  const runs=[];for(let i=0;i<REP;i++)runs.push(SIM.stats(SIM.runInstant({...CFG,seed:CFG.seed+i},{mode,...cond})));
+  const m=k=>runs.reduce((a,r)=>a+k(r),0)/REP;
+  const s={residents:runs[0].residents,inf:m(r=>r.inf),weak:{alive:m(r=>r.weak.alive),total:runs[0].weak.total},fit:{alive:m(r=>r.fit.alive),total:runs[0].fit.total},
+    unvN:runs[0].unvN,unvInf:m(r=>r.unvInf),nVac:runs[0].nVac,ssCaused:m(r=>r.ssCaused)};
+  w=SIM.create(CFG,{mode,...cond});
+  record(s,REP);showResult(s,REP);refresh();draw();renderCond();
+}
+function record(s,n){
+  if(mode==='demo')return;
+  records.push({g:group||'',n,mode,maskWeak:cond.maskWeak,masks:CFG.masks,vacRate:cond.vacRate,vacTarget:cond.vacTarget,nVac:s.nVac,
+    inf:s.inf,res:s.residents,rate:s.inf/s.residents,wa:s.weak.alive,wt:s.weak.total,fa:s.fit.alive,ft:s.fit.total,unvN:s.unvN,unvInf:s.unvInf,ss:s.ssCaused});
+  save();drawCharts();
+}
+function finish(){
+  running=false;
+  const s=SIM.stats(w);
+  record(s,1);showResult(s,1);refresh();draw();renderCond();
+}
+function condText(){
+  if(mode==='demo')return '방어 없음';
+  if(mode==='mask')return `마스크 ${CFG.masks}개: 약한 사람 ${cond.maskWeak}개 · 건강한 사람 ${CFG.masks-cond.maskWeak}개`;
+  return `접종률 ${cond.vacRate}% (${nVacFor(cond.vacRate)}명) · ${TG[cond.vacTarget]}`;
+}
+function showResult(s,n){
+  const ov=$('overlay');ov.hidden=false;
+  $('card').innerHTML=`<h3>${mode==='demo'?'시연 결과':n>1?`실험 결과 · ${n}번 반복 평균`:'실험 결과 · 1번 관찰'}</h3>
+    <p style="color:var(--ink);font-weight:700">${condText()}</p>
+    <ul><li>감염된 주민 ${nf(s.inf)}명 / ${s.residents}명 · <b>감염률 ${pct(s.inf,s.residents)}</b></li>
+    <li><b style="color:var(--weak)">약한 사람</b> 생존 ${nf(s.weak.alive)}/${s.weak.total} (${pct(s.weak.alive,s.weak.total)}) · <b style="color:var(--healthy)">건강한 사람</b> 생존 ${nf(s.fit.alive)}/${s.fit.total} (${pct(s.fit.alive,s.fit.total)})</li>
+    <li>슈퍼전파자가 직접 감염시킨 사람 ${nf(s.ssCaused)}명</li>
+    ${mode==='vac'?`<li>백신을 안 맞은 ${s.unvN}명 중 ${nf(s.unvInf)}명 감염 (비접종자 감염률 ${pct(s.unvInf,s.unvN)})</li>`:''}</ul>
+    <p>${mode==='demo'?'약한 사람과 건강한 사람 중 누가 더 많이 감염됐나요?':'아래 실험 기록에 저장했습니다. 활동지 표에 옮겨 적고 조건을 바꿔 다시 실험하세요.'}</p>
+    <div class="row"><button class="btn" id="rOk">${mode==='demo'?'다시 준비':'다음 조건 준비'}</button><button class="btn alt" id="rView">지도 보기</button></div>`;
+  $('rOk').onclick=prepare;
+  $('rView').onclick=()=>{ov.hidden=true};
+}
+
+/* ---------- 조건 패널 ---------- */
+function speedHtml(){return `<div class="speed">속도 ${[1,2,4].map(v=>`<button data-sp="${v}" aria-pressed="${speed===v}">${v}배</button>`).join('')}</div>`}
+function runBtns(){
+  const done=w&&w.done;
+  return `<div class="row"><button class="btn warn" id="bStart" ${running?'disabled':''}>${running?'실행 중':done?'같은 조건 다시 보기':'시작'}</button>
+    ${running?`<button class="btn alt" id="bPause">${paused?'계속':'일시정지'}</button>`:mode==='demo'?'':`<button class="btn alt" id="bInstant">${REP}번 반복 평균</button>`}</div>
+    ${mode==='demo'?'':`<p style="font-size:12.5px;margin-top:8px">시작: 한 판을 눈으로 관찰 · ${REP}번 반복 평균: 출발 위치를 바꿔 ${REP}판을 바로 계산</p>`}
+    <div class="row" style="justify-content:space-between">${speedHtml()}${mode==='demo'?'<button class="btn alt" id="bFull">전체 화면</button>':''}</div>`;
+}
+function renderCond(){
+  const box=$('cond');const lock=running?'disabled':'';
+  if(mode==='demo'){
+    box.innerHTML=`<h3>교사 시연</h3><p>마스크도 백신도 없는 마을입니다. 전체 화면으로 띄워 감염이 얼마나 빨리 퍼지는지, 누가 먼저 감염되는지 함께 관찰하세요. 시연 결과는 기록에 저장되지 않습니다.</p>${runBtns()}`;
+  } else if(mode==='mask'){
+    const mw=cond.maskWeak,mf=CFG.masks-mw;
+    box.innerHTML=`<h3>실험 1 · 마스크 ${CFG.masks}개 나누기</h3>
+      <p>마스크를 누구에게 몇 개씩 줄지 정하세요. 백신은 없습니다.</p>
+      <div class="stepper">
+        <span class="lab" style="color:var(--weak)">약한 사람</span><span class="ctl"><button id="mMinus" ${lock} aria-label="약한 사람 마스크 줄이기">−</button><b>${mw}</b><button id="mPlus" ${lock} aria-label="약한 사람 마스크 늘리기">+</button></span>
+        <span class="lab" style="color:var(--healthy)">건강한 사람</span><span class="ctl"><button id="fMinus" ${lock} aria-label="건강한 사람 마스크 줄이기">−</button><b>${mf}</b><button id="fPlus" ${lock} aria-label="건강한 사람 마스크 늘리기">+</button></span>
+      </div>${runBtns()}`;
+    const setMW=v=>{cond.maskWeak=Math.max(0,Math.min(CFG.masks,v));prepare()};
+    $('mMinus').onclick=()=>setMW(mw-1);$('mPlus').onclick=()=>setMW(mw+1);
+    $('fMinus').onclick=()=>setMW(mw+1);$('fPlus').onclick=()=>setMW(mw-1);
+  } else {
+    box.innerHTML=`<h3>실험 2 · 백신 접종률 정하기</h3>
+      <p>접종률과 접종 대상을 정하세요. 백신을 맞은 사람은 감염되지도, 전파하지도 않습니다. 마스크는 없습니다.</p>
+      <div class="slider"><label for="vRate" style="font-size:12.5px;color:var(--muted)">접종률</label>
+        <span class="val">${cond.vacRate}% <small style="font-size:14px;color:var(--muted)">(${nVacFor(cond.vacRate)}명)</small></span>
+        <input id="vRate" type="range" min="0" max="90" step="10" value="${cond.vacRate}" ${lock}>
+        <div class="ticks"><span>0</span><span>30</span><span>60</span><span>90%</span></div></div>
+      <p style="margin-top:10px">접종 대상</p>
+      <div class="seg">${Object.entries(TG).map(([k,v])=>`<button data-vt="${k}" aria-pressed="${cond.vacTarget===k}" ${lock}>${v}</button>`).join('')}</div>
+      ${runBtns()}`;
+    $('vRate').oninput=e=>{cond.vacRate=+e.target.value;prepare()};
+    box.querySelectorAll('[data-vt]').forEach(b=>b.onclick=()=>{cond.vacTarget=b.dataset.vt;prepare()});
+  }
+  $('bStart').onclick=start;
+  if($('bPause'))$('bPause').onclick=()=>{paused=!paused;renderCond()};
+  if($('bInstant'))$('bInstant').onclick=instant;
+  if($('bFull'))$('bFull').onclick=goFull;
+  box.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{speed=+b.dataset.sp;renderCond()});
+}
+function goFull(){
+  const st=$('stage');
+  if(!st.requestFullscreen){toast('이 화면에서는 전체 화면을 쓸 수 없습니다. 브라우저 확대 기능을 쓰세요.');return}
+  st.requestFullscreen().then(()=>setTimeout(resize,100)).catch(()=>toast('이 화면에서는 전체 화면을 쓸 수 없습니다. 브라우저 확대 기능을 쓰세요.'));
+}
+document.addEventListener('fullscreenchange',()=>setTimeout(resize,100));
+
+/* ---------- 상황판 ---------- */
+function refresh(){
+  if(!w)return;
+  const s=SIM.stats(w);
+  $('timer').textContent=Math.max(0,CFG.dur-w.t).toFixed(1);
+  $('sInf').textContent=s.inf+'/'+s.residents;
+  $('sRate').textContent=pct(s.inf,s.residents);
+  $('sWeak').textContent=s.weak.alive+'/'+s.weak.total;
+  $('sFit').textContent=s.fit.alive+'/'+s.fit.total;
+  $('sR').textContent=s.ssCaused+'명';
+  $('sUnv').textContent=mode==='vac'?pct(s.unvInf,s.unvN):'–';
+  $('fsT').textContent=Math.max(0,CFG.dur-w.t).toFixed(1)+'초';
+  $('fsInf').textContent='감염 '+s.inf+'명 / '+s.residents+'명';
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.m===mode)));
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.g===group)));
+}
+
+/* ---------- 지도 그리기 ---------- */
+function resize(){
+  const dpr=window.devicePixelRatio||1;
+  world.width=world.clientWidth*dpr;world.height=world.clientHeight*dpr;
+  draw();drawCharts();
+}
+function draw(){
+  const s=world.width/SIM.W;if(!s||!w)return;const R=SIM.R;
+  ctx.setTransform(s,0,0,s,0,0);
+  ctx.fillStyle=C.field;ctx.fillRect(0,0,SIM.W,SIM.H);
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;
+  for(let x=50;x<SIM.W;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,SIM.H);ctx.stroke()}
+  for(let y=50;y<SIM.H;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(SIM.W,y);ctx.stroke()}
+  for(const a of w.agents){
+    const r=a.type==='ss'?R*1.35:a.type==='weak'?R*.85:R;
+    const col=a.inf?C.inf:a.vac?C.ok:a.type==='weak'?C.weak:C.healthy;
+    if(a.type==='ss'){ctx.fillStyle=C.inf;ctx.globalAlpha=.1;ctx.beginPath();ctx.arc(a.x,a.y,SIM.SSR,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+    if(a.inf){ctx.strokeStyle=col;ctx.lineWidth=3;ctx.lineCap='round';
+      for(const o of[-1,1]){const sx=a.x+Math.cos(a.a+o)*r*.8,sy=a.y+Math.sin(a.a+o)*r*.8;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+Math.cos(a.a)*12,sy+Math.sin(a.a)*12);ctx.stroke()}}
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(a.x,a.y,r,0,Math.PI*2);ctx.fill();
+    if(a.type==='ss'){ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();ctx.arc(a.x,a.y,r+5,0,Math.PI*2);ctx.stroke()}
+    if(a.vac&&!a.inf){ctx.fillStyle=C.field;ctx.fillRect(a.x-1.5,a.y-r*.55,3,r*1.1);ctx.fillRect(a.x-r*.55,a.y-1.5,r*1.1,3)}
+    if(a.mask){ctx.fillStyle=C.band;ctx.beginPath();ctx.roundRect(a.x-r-2,a.y-1,2*r+4,r*.9+2,3);ctx.fill();
+      ctx.strokeStyle=C.band;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(a.x-r-2,a.y);ctx.lineTo(a.x-r-5,a.y-r*.6);ctx.moveTo(a.x+r+2,a.y);ctx.lineTo(a.x+r+5,a.y-r*.6);ctx.stroke()}
+  }
+}
+
+/* ---------- 기록 표와 그래프 ---------- */
+function setupCanvas(cv,fw,fh,fd){const dpr=fd||window.devicePixelRatio||1,cw=fw||cv.clientWidth,ch=fh||cv.clientHeight;cv.width=cw*dpr;cv.height=ch*dpr;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);if(fw){c.fillStyle='#ffffff';c.fillRect(0,0,cw,ch)}c.font='11px '+getComputedStyle(document.body).fontFamily;return[c,cw,ch]}
+function axes(c,w,h,L,B,T,xlabels,xpos){
+  c.strokeStyle=C.line;c.fillStyle=C.muted;c.lineWidth=1;
+  for(const v of[0,25,50,75,100]){const y=h-B-(h-B-T)*v/100;c.beginPath();c.moveTo(L,y);c.lineTo(w-6,y);c.stroke();c.fillText(v+'%',2,y+4)}
+  c.textAlign='center';xlabels.forEach((lb,i)=>c.fillText(lb,xpos(i),h-6));c.textAlign='left';
+}
+function drawCharts(){
+  drawChart1($('ch1'));drawChart2($('ch2'));
+  $('t1').innerHTML=tableMask();$('t2').innerHTML=tableVac();
+  $('recTitle').textContent=(group?group+' ':'')+'실험 기록';
+}
+function drawChart1(cv,fw,fh,fd){
+  const r1=records.filter(r=>r.mode==='mask');
+  { const [c,w,h]=setupCanvas(cv,fw,fh,fd);const L=34,B=22,T=10,M=CFG.masks;
+    const xs=[...Array(M+1).keys()],slot=(w-L-6)/(M+1),xp=i=>L+slot*(i+.5);
+    axes(c,w,h,L,B,T,xs.map(i=>`약${i}·건${M-i}`),xp);
+    if(!r1.length){c.fillStyle=C.muted;c.textAlign='center';c.fillText('실험 1을 실행하면 여기에 막대가 생깁니다',L+(w-L)/2,h/2);c.textAlign='left'}
+    xs.forEach(i=>{const g0=r1.filter(r=>r.maskWeak===i&&r.masks===M),ga=g0.filter(r=>r.n>1),g=ga.length?ga:g0;if(!g.length)return;
+      const all=g.reduce((s,r)=>s+r.rate,0)/g.length,wk=g.reduce((s,r)=>s+(r.wt?(r.wt-r.wa)/r.wt:0),0)/g.length;
+      const bw=Math.min(18,slot/3),y=v=>h-B-(h-B-T)*v;
+      c.fillStyle=C.inf;c.fillRect(xp(i)-bw-1,y(all),bw,h-B-y(all));
+      c.fillStyle=C.weak;c.fillRect(xp(i)+1,y(wk),bw,h-B-y(wk));
+      c.fillStyle=C.ink;c.textAlign='center';c.fillText(Math.round(all*100),xp(i)-bw/2-1,y(all)-3);c.fillText(Math.round(wk*100),xp(i)+bw/2+1,y(wk)-3);c.textAlign='left'});
+    c.fillStyle=C.inf;c.fillRect(w-150,4,9,9);c.fillStyle=C.muted;c.fillText('전체 감염률',w-137,12);
+    c.fillStyle=C.weak;c.fillRect(w-70,4,9,9);c.fillStyle=C.muted;c.fillText('약한 사람',w-57,12);
+  }
+}
+function drawChart2(cv,fw,fh,fd){
+  const r2=records.filter(r=>r.mode==='vac');
+  { const [c,w,h]=setupCanvas(cv,fw,fh,fd);const L=34,B=22,T=10;
+    const rates=[0,10,20,30,40,50,60,70,80,90],xp=i=>L+(w-L-14)*i/9;
+    axes(c,w,h,L,B,T,rates.map(v=>v%30===0?v+'%':''),xp);
+    if(!r2.length){c.fillStyle=C.muted;c.textAlign='center';c.fillText('실험 2를 실행하면 여기에 선이 생깁니다',L+(w-L)/2,h/2);c.textAlign='left'}
+    const cols={weak:C.weak,fit:C.healthy,rand:C.rand};
+    Object.keys(TG).forEach(tg=>{
+      const pts=rates.map((v,i)=>{const g0=r2.filter(r=>r.vacTarget===tg&&r.vacRate===v),ga=g0.filter(r=>r.n>1),g=ga.length?ga:g0;return g.length?[xp(i),h-B-(h-B-T)*g.reduce((s,r)=>s+r.rate,0)/g.length]:null}).filter(Boolean);
+      if(!pts.length)return;
+      c.strokeStyle=cols[tg];c.lineWidth=2.5;c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();
+      c.fillStyle=cols[tg];pts.forEach(([x,y])=>{c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill()});
+    });
+    let lx=L+4;Object.entries(TG).forEach(([k,v])=>{c.fillStyle=cols[k];c.fillRect(lx,4,9,9);c.fillStyle=C.muted;c.fillText(v,lx+13,12);lx+=c.measureText(v).width+28});
+  }
+}
+function tableMask(){
+  const rowsMask=records.map((r,i)=>[r,i+1]).filter(([r])=>r.mode==='mask');
+  return rowsMask.length?`<table><thead><tr><th>#</th><th>조건</th><th>방식</th><th>감염률</th><th>약한 생존</th><th>건강 생존</th><th>슈퍼전파자 전파</th></tr></thead><tbody>${rowsMask.map(([r,i])=>`<tr><td>${i}</td><td>${r.g?r.g+' · ':''}약 ${r.maskWeak} · 건 ${r.masks-r.maskWeak}</td><td>${r.n>1?r.n+'회 평균':'1회'}</td><td>${pct(r.inf,r.res)}</td><td>${pct(r.wa,r.wt)}</td><td>${pct(r.fa,r.ft)}</td><td>${nf(r.ss)}명</td></tr>`).join('')}</tbody></table>`:'<p class="empty">아직 기록이 없습니다. 실험 1 탭에서 마스크를 나눠 주고 실행하세요.</p>';
+}
+function tableVac(){
+  const rowsVac=records.map((r,i)=>[r,i+1]).filter(([r])=>r.mode==='vac');
+  return rowsVac.length?`<table><thead><tr><th>#</th><th>조건</th><th>방식</th><th>감염률</th><th>비접종자 감염률</th><th>약한 생존</th><th>건강 생존</th><th>슈퍼전파자 전파</th></tr></thead><tbody>${rowsVac.map(([r,i])=>`<tr><td>${i}</td><td>${r.g?r.g+' · ':''}${r.vacRate}% · ${TG[r.vacTarget]}</td><td>${r.n>1?r.n+'회 평균':'1회'}</td><td>${pct(r.inf,r.res)}</td><td>${pct(r.unvInf,r.unvN)}</td><td>${pct(r.wa,r.wt)}</td><td>${pct(r.fa,r.ft)}</td><td>${nf(r.ss)}명</td></tr>`).join('')}</tbody></table>`:'<p class="empty">아직 기록이 없습니다. 실험 2 탭에서 접종률을 정하고 실행하세요.</p>';
+}
+
+/* ---------- 버튼 ---------- */
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{mode=t.dataset.m;prepare()});
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{group=c.dataset.g;try{localStorage.setItem('icg-group',group)}catch(e){}refresh();drawCharts()});
+/* ---------- 기록 저장 · PDF 저장 ---------- */
+const LIGHT={field:'#f6faf9',grid:'#e3ebea',healthy:'#2f6b9a',weak:'#8a6cc0',inf:'#d2394f',band:'#d99a00',ink:'#1d2b33',muted:'#5b6b70',ok:'#2f8a5b',line:'#cfd9d8',rand:'#7d8a90',panel:'#ffffff'};
+// claude.ai 안에서는 플랫폼 저장 기능, 파일로 직접 열었을 때는 브라우저 기본 다운로드를 씀
+const NATIVE_DL={save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data],{type:filename.endsWith('.csv')?'text/csv;charset=utf-8':'application/octet-stream'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);return{status:'saved'}}};
+async function getDL(){if(window.claude&&typeof window.claude.use==='function'){try{return await window.claude.use('downloads')}catch(e){return null}}return NATIVE_DL}
+function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function baseName(){return `${(group||'우리조').replace(/\s/g,'')}_감염사슬끊기_실험기록_${today()}`}
+const COLS_M=['#','조건','방식','감염률','약한 생존','건강 생존','슈퍼전파자 전파'];
+const COLS_V=['#','조건','방식','감염률','비접종자 감염률','약한 생존','건강 생존','슈퍼전파자 전파'];
+function rowsOf(kind){return records.map((r,i)=>[r,i+1]).filter(([r])=>r.mode===kind).map(([r,i])=>kind==='mask'
+  ?[String(i),`약한 ${r.maskWeak} · 건강 ${r.masks-r.maskWeak}`,r.n>1?r.n+'회 평균':'1회',pct(r.inf,r.res),pct(r.wa,r.wt),pct(r.fa,r.ft),nf(r.ss)+'명']
+  :[String(i),`${r.vacRate}% · ${TG[r.vacTarget]}`,r.n>1?r.n+'회 평균':'1회',pct(r.inf,r.res),pct(r.unvInf,r.unvN),pct(r.wa,r.wt),pct(r.fa,r.ft),nf(r.ss)+'명'])}
+function explain(e,what){const c=e&&e.code;return c==='declined'?`${what} 저장을 취소했습니다`:c==='rate_limited'?'저장 창이 이미 열려 있습니다. 잠시 후 다시 눌러 주세요':`${what} 저장이 막혔습니다 (${c||'오류'})`}
+
+/* 기록 저장: 엑셀에서 열리는 CSV. 저장이 안 되면 클립보드로 복사 */
+$('bSave').onclick=async()=>{
+  if(!records.length){toast('저장할 기록이 없습니다');return}
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const lines=[['번호','조','실험','조건','방식','감염률','비접종자 감염률','약한 사람 생존율','건강한 사람 생존율','슈퍼전파자 전파(명)'].map(q).join(',')];
+  records.forEach((r,i)=>lines.push([i+1,r.g||'',r.mode==='mask'?'실험1 마스크':'실험2 백신',r.mode==='mask'?`약한 ${r.maskWeak}·건강 ${r.masks-r.maskWeak}`:`${r.vacRate}% ${TG[r.vacTarget]}`,r.n>1?r.n+'회 평균':'1회',pct(r.inf,r.res),r.mode==='vac'?pct(r.unvInf,r.unvN):'',pct(r.wa,r.wt),pct(r.fa,r.ft),nf(r.ss)].map(q).join(',')));
+  const csv='﻿'+lines.join('\r\n');
+  const dl=await getDL();
+  if(dl){try{await dl.save({filename:baseName()+'.csv',data:csv});toast('기록을 저장했습니다','var(--ok)');return}catch(e){if(e&&e.code==='declined'){toast(explain(e,'기록'));return}}}
+  const txt=lines.join('\n').replace(/"/g,'');
+  const ok=()=>toast('파일 저장이 안 되는 화면이라 기록을 복사했습니다. 메모장이나 한글에 붙여 넣으세요','var(--ok)');
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(ok,()=>copyFallback(txt,ok));else copyFallback(txt,ok);
+};
+function copyFallback(txt,ok){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');ok()}catch(e){toast('저장과 복사가 모두 막혔습니다. 표를 보고 적어 주세요')}ta.remove()}
+
+/* PDF 저장: 캔버스에 A4 쪽을 직접 그려 PDF로 묶음 */
+function chartCanvas(fn){const cv=document.createElement('canvas');const keep=C;C=LIGHT;try{fn(cv,720,230,2)}finally{C=keep}return cv}
+function buildPages(){
+  const PW=1240,PH=1754,M=90,CW=PW-2*M,ff=getComputedStyle(document.body).fontFamily,ffD=getComputedStyle(document.querySelector('h1')).fontFamily;
+  const pages=[];let c,y;
+  const newPage=()=>{const cv=document.createElement('canvas');cv.width=PW;cv.height=PH;c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,PW,PH);c.textBaseline='alphabetic';pages.push(cv);y=M;
+    c.font=`20px ${ff}`;c.fillStyle='#8a979c';c.textAlign='right';c.fillText(`${group||''} 감염 사슬 끊기 실험 기록 · ${pages.length}쪽`,PW-M,PH-50);c.textAlign='left'};
+  const need=h=>{if(y+h>PH-M)newPage()};
+  const text=(t,size,color,font,gap)=>{c.font=`${size}px ${font||ff}`;c.fillStyle=color;c.fillText(t,M,y+size);y+=size+(gap||10)};
+  newPage();
+  text('감염 사슬 끊기 · 실험 기록',48,'#1d2b33',ffD,18);
+  const n1=records.filter(r=>r.mode==='mask').length,n2=records.filter(r=>r.mode==='vac').length;
+  text(`${group||'조 미선택'} · ${today()} · 실험 1 ${n1}회, 실험 2 ${n2}회`,24,'#5b6b70');
+  text(`설정: 주민 ${CFG.pop}명(슈퍼전파자 ${CFG.ss}명) · 한 판 ${CFG.dur}초 · 마스크 ${CFG.masks}개(차단 ${Math.round(CFG.maskEff*100)}%) · 배치 번호 ${CFG.seed}`,22,'#5b6b70',null,26);
+  c.font=`22px ${ff}`;c.fillStyle='#5b6b70';c.strokeStyle='#9aa7ab';c.lineWidth=1.5;
+  for(let k=0;k<3;k++){const x=M+k*(CW/3);c.fillText('이름',x,y+22);c.beginPath();c.moveTo(x+60,y+28);c.lineTo(x+CW/3-30,y+28);c.stroke()}
+  y+=60;
+  const section=(title,note,chartFn,cols,widths,rows,empty)=>{
+    need(60+40+CW*230/720);
+    c.strokeStyle='#1d2b33';c.lineWidth=3;c.beginPath();c.moveTo(M,y);c.lineTo(PW-M,y);c.stroke();y+=14;
+    text(title,34,'#1d2b33',ffD,8);text(note,20,'#5b6b70',null,10);
+    const ch=chartCanvas(chartFn),h=CW*ch.height/ch.width;c.drawImage(ch,M,y,CW,h);y+=h+18;
+    const RH=40,xs=[];let acc=M;const tot=widths.reduce((a,b)=>a+b,0);widths.forEach(w=>{xs.push(acc);acc+=w/tot*CW});
+    const head=()=>{c.fillStyle='#eef2f1';c.fillRect(M,y,CW,RH);c.font=`bold 19px ${ff}`;c.fillStyle='#5b6b70';cols.forEach((t,k)=>c.fillText(t,xs[k]+8,y+27));y+=RH};
+    if(!rows.length){text(empty,22,'#5b6b70',null,30);return}
+    need(RH*2);head();
+    rows.forEach((row,ri)=>{if(y+RH>PH-M){newPage();head()}
+      c.font=`20px ${ff}`;c.fillStyle='#1d2b33';row.forEach((t,k)=>c.fillText(t,xs[k]+8,y+27));
+      c.strokeStyle='#cfd9d8';c.lineWidth=1;c.beginPath();c.moveTo(M,y+RH);c.lineTo(PW-M,y+RH);c.stroke();y+=RH});
+    y+=36;
+  };
+  section('실험 1 · 마스크 배분','막대: 같은 조건 기록의 평균(반복 평균 우선) · 왼쪽 막대 전체 감염률, 오른쪽 막대 약한 사람 감염률',drawChart1,COLS_M,[5,22,11,10,11,11,14],rowsOf('mask'),'실험 1 기록이 없습니다.');
+  section('실험 2 · 백신 접종률','가로축 접종률, 세로축 감염률 · 선 색: 접종 대상',drawChart2,COLS_V,[5,24,11,9,13,10,10,13],rowsOf('vac'),'실험 2 기록이 없습니다.');
+  return pages;
+}
+$('bPdf').onclick=async()=>{
+  if(!records.length){toast('저장할 기록이 없습니다. 실험을 먼저 실행하세요.');return}
+  if(!window.jspdf||!window.jspdf.jsPDF){toast('PDF 도구를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.');return}
+  const btn=$('bPdf');btn.disabled=true;btn.textContent='PDF 만드는 중…';
+  try{
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    const pages=buildPages();const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+    pages.forEach((pg,k)=>{if(k)pdf.addPage();pdf.addImage(pg.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,297)});
+    const blob=pdf.output('blob');
+    const dl=await getDL();
+    if(!dl){showPreview(pages,'이 화면에서는 파일을 내려받을 수 없습니다. claude.ai 웹 브라우저(크롬 등)에서 이 페이지를 열고 다시 눌러 주세요.');return}
+    try{await dl.save({filename:baseName()+'.pdf',data:blob});toast('PDF를 저장했습니다. 내려받은 파일을 열어 인쇄하세요','var(--ok)')}
+    catch(e){if(e&&(e.code==='declined'||e.code==='rate_limited'))toast(explain(e,'PDF'));else showPreview(pages,explain(e,'PDF')+'. claude.ai 웹 브라우저에서 이 페이지를 열고 다시 눌러 주세요.')}
+  }catch(e){toast('PDF를 만들지 못했습니다: '+((e&&e.message)||'알 수 없는 오류'))}
+  finally{btn.disabled=false;btn.textContent='PDF로 저장'}
+};
+function showPreview(pages,msg){
+  const ov=$('overlay');ov.hidden=false;
+  $('card').innerHTML=`<h3>PDF 미리보기</h3><p style="color:var(--inf);font-weight:700">${msg}</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">${pages.map(p=>`<img src="${p.toDataURL('image/png')}" alt="실험 기록 쪽" style="width:100%;border:1px solid var(--line)">`).join('')}</div>
+    <div class="row"><button class="btn alt" id="pvClose">닫기</button></div>`;
+  $('pvClose').onclick=()=>{ov.hidden=true};
+}
+$('bClear').onclick=()=>{
+  if(!clearArm){clearArm=true;$('bClear').textContent='한 번 더 누르면 삭제';$('bClear').classList.add('warn');setTimeout(()=>{clearArm=false;$('bClear').textContent='기록 지우기';$('bClear').classList.remove('warn')},3000);return}
+  records=[];save();drawCharts();clearArm=false;$('bClear').textContent='기록 지우기';$('bClear').classList.remove('warn');toast('기록을 지웠습니다','var(--ok)');
+};
+
+/* ---------- 교사 설정 (비밀번호) ---------- */
+$('bTeacher').onclick=()=>{
+  running=false;const ov=$('overlay');ov.hidden=false;
+  if(!unlocked){
+    $('card').innerHTML=`<h3>교사 설정</h3><p>비밀번호를 입력하세요.</p>
+      <form id="pwf" class="row"><input id="pw" type="password" inputmode="numeric" autocomplete="off" aria-label="비밀번호" style="font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);width:140px">
+      <button class="btn" type="submit">확인</button><button class="btn alt" type="button" id="pwc">닫기</button></form><p class="err" id="pwe"></p>`;
+    $('pw').focus();
+    $('pwc').onclick=()=>{ov.hidden=true};
+    $('pwf').onsubmit=e=>{e.preventDefault();if($('pw').value==='119'){unlocked=true;$('bTeacher').click()}else{$('pwe').textContent='비밀번호가 맞지 않습니다.';$('pw').value=''}};
+    return;
+  }
+  $('card').innerHTML=`<h3>교사 설정</h3>
+    <form id="cf"><div class="form">
+      <label for="cPop">주민 수<input id="cPop" type="number" min="20" max="150" value="${CFG.pop}"></label>
+      <label for="cDur">한 판 시간(초)<input id="cDur" type="number" min="20" max="180" value="${CFG.dur}"></label>
+      <label for="cPow">전파력<select id="cPow">${[['low','낮음'],['mid','보통'],['high','높음']].map(([v,l])=>`<option value="${v}" ${CFG.pow===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label for="cSS">슈퍼전파자 수<input id="cSS" type="number" min="1" max="5" value="${CFG.ss}"></label>
+      <label for="cMask">마스크 수<input id="cMask" type="number" min="1" max="10" value="${CFG.masks}"></label>
+      <label for="cEff">마스크 차단 효과<select id="cEff">${[['1','100%'],['0.9','90%'],['0.7','70%']].map(([v,l])=>`<option value="${v}" ${String(CFG.maskEff)===v?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label for="cSeed">시작 배치 번호<input id="cSeed" type="number" min="1" max="9999" value="${CFG.seed}"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="cClr" checked> 적용할 때 기존 기록 지우기 (조건이 달라져 비교가 어려워짐)</label>
+    <p style="font-size:12.5px">같은 배치 번호와 같은 조건이면 어느 조에서 돌려도 결과가 똑같습니다. 배치 번호를 바꾸면 출발 위치가 달라집니다.</p>
+    <div class="row"><button class="btn" type="submit">적용</button><button class="btn alt" type="button" id="cfc">닫기</button><button class="btn alt" type="button" id="cfl">잠그기</button></div></form>`;
+  $('cfc').onclick=()=>{ov.hidden=true};
+  $('cfl').onclick=()=>{unlocked=false;ov.hidden=true;toast('교사 설정을 잠갔습니다','var(--ok)')};
+  $('cf').onsubmit=e=>{e.preventDefault();
+    const n=(id,lo,hi,d)=>{const v=parseInt($(id).value,10);return isNaN(v)?d:Math.max(lo,Math.min(hi,v))};
+    CFG.pop=n('cPop',20,150,30);CFG.dur=n('cDur',20,180,60);CFG.pow=$('cPow').value;CFG.ss=n('cSS',1,5,2);
+    CFG.masks=n('cMask',1,10,5);CFG.maskEff=parseFloat($('cEff').value);CFG.seed=n('cSeed',1,9999,2026);
+    cond.maskWeak=Math.min(cond.maskWeak,CFG.masks);
+    if($('cClr').checked){records=[];save()}
+    prepare();drawCharts();toast('설정을 적용했습니다','var(--ok)');
+  };
+};
+
+/* ---------- 루프 ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(running&&!paused&&w&&!w.done){
+    let rem=dt*speed;while(rem>0&&!w.done){const s=Math.min(rem,1/60);SIM.step(w,s);rem-=s}
+    refresh();if(w.done)finish();
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+window.addEventListener('resize',resize);
+prepare();resize();requestAnimationFrame(loop);
+})();
+</script>
+
+</body></html>
