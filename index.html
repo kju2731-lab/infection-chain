@@ -594,11 +594,11 @@ $('bTeacher').onclick=()=>{
   running=false;const ov=$('overlay');ov.hidden=false;
   if(!unlocked){
     $('card').innerHTML=`<h3>교사 설정</h3><p>비밀번호를 입력하세요.</p>
-      <form id="pwf" class="row"><input id="pw" type="password" inputmode="numeric" autocomplete="off" aria-label="비밀번호" style="font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);width:140px">
+      <form id="pwf" class="row"><input id="pw" type="password" inputmode="text" autocomplete="off" aria-label="비밀번호" style="font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);width:140px">
       <button class="btn" type="submit">확인</button><button class="btn alt" type="button" id="pwc">닫기</button></form><p class="err" id="pwe"></p>`;
     $('pw').focus();
     $('pwc').onclick=()=>{ov.hidden=true};
-    $('pwf').onsubmit=e=>{e.preventDefault();if($('pw').value==='119'){unlocked=true;$('bTeacher').click()}else{$('pwe').textContent='비밀번호가 맞지 않습니다.';$('pw').value=''}};
+    $('pwf').onsubmit=e=>{e.preventDefault();if($('pw').value==='bogun1234'){unlocked=true;$('bTeacher').click()}else{$('pwe').textContent='비밀번호가 맞지 않습니다.';$('pw').value=''}};
     return;
   }
   $('card').innerHTML=`<h3>교사 설정</h3>
